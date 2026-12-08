@@ -30,7 +30,8 @@ function startGame(difficulty, watch = false) {
   // You play the faction you picked (side 1); each enemy fields the faction
   // picked for it, or a random one (a different faction from everyone else's
   // while there are enough to go round).
-  const n = chosenSides, factions = { 1: chosenFaction }, used = new Set([chosenFaction]), rnd = makeRng(seed * 13 + 5);
+  const survival = chosenMode === 'survival';
+  const n = survival ? 2 : chosenSides, factions = { 1: chosenFaction }, used = new Set([chosenFaction]), rnd = makeRng(seed * 13 + 5);
   for (let t = 2; t <= n; t++) {
     let f = chosenFoes[t];
     if (!FACTIONS[f]) {
@@ -40,14 +41,15 @@ function startGame(difficulty, watch = false) {
     factions[t] = f; used.add(f);
   }
   const all = Array.from({ length: n }, (_, i) => i + 1);
-  game = createGame({ seed, difficulty, aiTeams: watch ? all : all.slice(1), factions, uplinks: chosenMode === 'uplinks', mapType: chosenMap, sides: n });
+  game = createGame({ seed, difficulty, aiTeams: watch ? all : all.slice(1), factions, uplinks: chosenMode === 'uplinks', mapType: chosenMap, sides: n, survival });
   enterBattle(watch);
   input.groups = {}; view.groupOf = new Map();
   // Small screens start zoomed out so more of the battlefield fits.
   view.cam.zoom = Math.max(0.55, Math.min(1, Math.min(view.screenW, view.screenH) / 700));
   const hq0 = findHQ(watch ? 1 : view.team); centerOn(hq0); if (!watch) select([hq0]);
   logMessage(watch ? `Spectating: ${n === 2 ? 'two' : n === 3 ? 'three' : 'four'} AI commanders fight it out.` : 'Drive your Recycler onto the glowing geyser and deploy it to set up your base.', 'info');
-  if (!watch && n > 2) logMessage(`A free-for-all: ${all.slice(1).map(t => sideName(game, t)).join(', ')} are all against you, and against each other. Last side standing wins.`, 'warn');
+  if (survival) logMessage(`Survival: the first wave of ${FACTIONS[factions[2]].name} raiders lands in ${Math.round(SURVIVAL.firstWave / 60)} minutes. Build up your defences!`, 'warn');
+  else if (!watch && n > 2) logMessage(`A free-for-all: ${all.slice(1).map(t => sideName(game, t)).join(', ')} are all against you, and against each other. Last side standing wins.`, 'warn');
   refreshPanel();
 }
 
@@ -158,6 +160,7 @@ function showEnd() {
   $('end-title').textContent = knockedOut ? 'Knocked out' : spectating ? `${sideName(game, game.winner)} wins` : won ? 'Victory' : 'Defeat';
   $('end-title').className = won || (spectating && !knockedOut) ? 'win' : 'lose';
   Music.sting(won || (spectating && !knockedOut));
+  if (game.survival) { showSurvivalEnd(); return; }
   $('end-reason').textContent = knockedOut ? `You lost your ${factionName(game.teams[view.team].faction, 'Recycler')}. ${game.sides.filter(t => !game.out[t]).length} sides fight on.` : game.endReason;
   if (view.war && !knockedOut) $('end-reason').textContent += ' ' + War.battleOver(won);
   const sides = game.sides || [1, 2], cell = f => sides.map(t => `<td>${f(game.teams[t].stats, t)}</td>`).join('');
@@ -173,6 +176,32 @@ function showEnd() {
   $('watchrest').classList.toggle('hidden', !knockedOut);
   $('end').classList.remove('hidden');
 }
+// Survival's end: how many waves you beat, and your best at this difficulty.
+function survivalBest() { try { return JSON.parse(localStorage.getItem('scrapline.survivalBest') || '{}'); } catch (err) { return {}; } }
+function showSurvivalEnd() {
+  const S = game.survival, best = survivalBest(), prev = best[game.difficulty] || { waves: 0, time: 0 };
+  const record = S.cleared > prev.waves || (S.cleared === prev.waves && game.time > prev.time);
+  if (record) { best[game.difficulty] = { waves: S.cleared, time: Math.floor(game.time) }; try { localStorage.setItem('scrapline.survivalBest', JSON.stringify(best)); } catch (err) { /* optional */ } }
+  const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  $('end-title').textContent = record && S.cleared > 0 ? 'New record!' : 'Overrun';
+  $('end-title').className = record && S.cleared > 0 ? 'win' : 'lose';
+  Music.sting(record && S.cleared > 0);
+  $('end-reason').textContent = game.endReason;
+  const st = game.teams[1].stats, diffName = { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[game.difficulty] || game.difficulty;
+  const shown = record ? { waves: S.cleared, time: game.time } : prev;
+  $('end-stats').innerHTML = `
+    <tr><td>Waves beaten</td><td>${S.cleared}</td></tr>
+    <tr><td>Held out for</td><td>${clock(game.time)}</td></tr>
+    <tr><td>Raiders destroyed</td><td>${st.killed}</td></tr>
+    <tr><td>Vehicles built</td><td>${st.built}</td></tr>
+    <tr><td>Vehicles lost</td><td>${st.lost}</td></tr>
+    <tr><td>Scrap gathered</td><td>${Math.round(st.scrapGathered)}</td></tr>
+    <tr><td colspan="2" class="dim">Best on ${diffName}: ${shown.waves} wave${shown.waves === 1 ? '' : 's'} (${clock(shown.time)})</td></tr>`;
+  $('watchrest').classList.add('hidden');
+  $('again').textContent = 'Play again';
+  $('end').classList.remove('hidden');
+}
+
 // Knocked out of a free-for-all: watch the others fight it out.
 function watchTheRest() {
   $('end').classList.add('hidden');
@@ -1442,7 +1471,13 @@ function updateHud() {
   $('hq-me-bar').style.width = `${pct(myHq)}%`;
   const foes = (game.sides || [1, 2]).filter(t => t !== view.team);
   const knownHq = t => { const e = hq(t); return e && (spectating || (e.seen && e.seen[view.team])) ? e : null; };
-  if (foes.length === 1) {
+  if (game.survival) {
+    // Survival: the wave, and the countdown to the next.
+    const S = game.survival, left = Math.max(0, S.next - game.time), raiders = game.entities.filter(e => e.team === 2 && e.kind === 'unit').length;
+    $('hq-foe-label').innerHTML = `Wave ${S.wave}<span class="wide"> · ${S.cleared} beaten</span>`;
+    $('hq-foe').textContent = `next ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}${raiders ? ` · ${raiders} raiders` : ''}`;
+    $('hq-foe-bar').style.width = `${Math.min(100, (1 - left / survivalGap(S.wave + 1)) * 100)}%`;
+  } else if (foes.length === 1) {
     const theirs = knownHq(foes[0]);
     $('hq-foe-label').innerHTML = 'Enemy<span class="wide"> base</span>';
     $('hq-foe').textContent = theirs ? `${Math.round(pct(theirs))}%` : '?';
@@ -1606,9 +1641,13 @@ const chosenFoes = {};   // side -> faction key, or 'random'
 // One "Enemy" choice per opposing side, in that side's colour.
 function buildFoeChoices() {
   const box = $('foesel'); box.innerHTML = '';
-  for (let t = 2; t <= chosenSides; t++) {
+  // Survival is always you against the raiders.
+  const survival = chosenMode === 'survival', n = survival ? 2 : chosenSides;
+  $('sidessel').disabled = survival;
+  $('sidessel').title = survival ? 'Survival is you against the raiders' : 'How many sides fight: every side against every other';
+  for (let t = 2; t <= n; t++) {
     const label = document.createElement('label');
-    label.innerHTML = `<i style="background:${TEAMS[t].color}"></i>${chosenSides > 2 ? `Enemy ${t - 1}` : 'Enemy'} `;
+    label.innerHTML = `<i style="background:${TEAMS[t].color}"></i>${survival ? 'Raiders' : n > 2 ? `Enemy ${t - 1}` : 'Enemy'} `;
     const sel = document.createElement('select');
     sel.title = `The faction ${TEAMS[t].short} fights as`;
     sel.innerHTML = '<option value="random">Random</option>' + Object.entries(FACTIONS).map(([k, f]) => `<option value="${k}">${f.name}</option>`).join('');
@@ -1621,7 +1660,7 @@ try { Object.assign(chosenFoes, JSON.parse(localStorage.getItem('scrapline.foes'
 $('sidessel').value = String(chosenSides);
 $('sidessel').addEventListener('change', e => { chosenSides = +e.target.value; buildFoeChoices(); try { localStorage.setItem('scrapline.sides', String(chosenSides)); } catch (err) { /* optional */ } });
 buildFoeChoices();
-$('modesel').addEventListener('change', e => { chosenMode = e.target.value; });
+$('modesel').addEventListener('change', e => { chosenMode = e.target.value; buildFoeChoices(); });
 $('mapsel').addEventListener('change', e => { chosenMap = e.target.value; });
 try { if (FACTIONS[localStorage.getItem('scrapline.faction')]) chosenFaction = localStorage.getItem('scrapline.faction'); } catch (err) { /* optional */ }
 document.querySelectorAll('[data-faction]').forEach(b => {

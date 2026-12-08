@@ -109,6 +109,39 @@ computer players fight it out.
 
 The Recycler cannot be demolished by its owner.
 
+### Survival (8 December 2026)
+
+Battle → **Survival: endless waves**. You (side 1) against raiders (side 2,
+the Raiders faction picked on the start screen, or random). The raiders have
+no base, no workers and no computer commander; always two sides.
+
+- **Waves:** the first lands after 3 minutes (a warning 15 s before). Then
+  one every 100 s, 2 s sooner each wave, down to 60 s; waves keep coming
+  whether or not you have beaten the last one.
+- **Size:** each wave is worth 280 scrap × 1.13 per wave (× 0.65 Easy, × 1.35
+  Hard), spent on raiders in a mix (weights: Tank 5, Scout 3, Hornet 3,
+  Artillery 1.5, Juggernaut 1). Hornets join from wave 3, Artillery from 4,
+  Juggernauts from 6; from wave 10 they are Mk II. At most 150 raiders alive;
+  any worth left over makes the wave's raiders tougher (more health).
+- **Where:** each landing group comes down 45–70 squares from your Recycler,
+  at least 22 squares from any of your buildings and 30 from the other
+  groups; one group at first, two from wave 5, three from wave 10. The
+  message says which way ("landing to the south and west") and the minimap
+  marks the spots.
+- **Hunting:** raiders always know where your buildings are and hunt them as
+  a pack; any that go idle are sent hunting again.
+- **Beating a wave** (every raider of it destroyed): 100 + 20 × wave scrap,
+  and a call-in for every 4 waves beaten.
+- **The end:** when your Recycler falls. The score is the waves you beat; the
+  end screen shows it, how long you held out, and your best at that
+  difficulty (kept in the browser).
+- **Top bar:** in place of the enemy base, the wave, how many beaten, the
+  countdown to the next and how many raiders are alive.
+- **Testing:** a player who builds nothing is overrun on wave 5 (about 10
+  minutes); the computer playing your side on Normal reached wave 10 (17
+  minutes).
+- Numbers: `SURVIVAL` in `config.js`; rules: `updateSurvival` in `sim.js`.
+
 ---
 
 ## 3. The battlefield
@@ -2540,3 +2573,8 @@ saved version on the `claude/topdown-2d-rts-game-5pqhc1` branch.
     **Vex Swarm** (cheap, fast, frail, heals itself, faster in packs, 140
     beasts), each with its own designs, names, colours and sound. Amber and
     Violet join Blue and Red.
+58. **Survival** (8 December 2026): a new battle mode. No enemy base: ever
+    bigger waves of raiders land around you, soon from two and three
+    directions, and hunt your base. Beat a wave for scrap and, every four
+    waves, a call-in. Your score is the waves you beat; your best is kept for
+    each difficulty.

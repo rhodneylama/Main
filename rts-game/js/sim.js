@@ -94,8 +94,11 @@ const turnToward = (cur, target, maxStep) => {
 // `uplinks`: three capture-and-hold points (hold two for UPLINK_WIN seconds
 // to win). `tempo`: campaign battles run their economy and production this
 // much faster, so a battle takes 10–15 minutes rather than half an hour.
-function createGame({ seed = Date.now() % 100000, difficulty = 'normal', aiTeams = [2], factions = {}, mapSeed = seed, bonus = {}, uplinks = false, tempo = 1, mapType = 'wasteland', sides = 2 } = {}) {
-  sides = Math.max(2, Math.min(4, sides | 0 || 2));
+// `survival`: you (side 1) against endless waves of raiders (side 2, no
+// base; see updateSurvival). Always two sides.
+function createGame({ seed = Date.now() % 100000, difficulty = 'normal', aiTeams = [2], factions = {}, mapSeed = seed, bonus = {}, uplinks = false, tempo = 1, mapType = 'wasteland', sides = 2, survival = false } = {}) {
+  sides = survival ? 2 : Math.max(2, Math.min(4, sides | 0 || 2));
+  if (survival) { aiTeams = aiTeams.filter(t => t !== 2); uplinks = false; }
   const quad = sides > 2;
   const map = mapType === 'urban' ? generateUrbanMap(mapSeed, quad) : mapType === 'tidal' ? generateTidalMap(mapSeed, quad) : generateMap(mapSeed, quad);
   const game = {
@@ -135,6 +138,7 @@ function createGame({ seed = Date.now() % 100000, difficulty = 'normal', aiTeams
       commands: [],  // commanders and the groups they lead (see COMMAND)
       pings: [],     // active radar reveals: { x, y, r, until }
     };
+    if (survival && t === 2) { game.teams[t].incomeMult = 1; continue; }   // the raiders start with nothing: their waves land later
     // Everyone starts on wheels: the Recycler must be deployed on a geyser.
     const b = map.bases[game.corner[t]];
     const home = { x: (b.x + 0.5) * CONFIG.TILE, y: (b.y + 0.5) * CONFIG.TILE };
@@ -148,6 +152,7 @@ function createGame({ seed = Date.now() % 100000, difficulty = 'normal', aiTeams
     (bonus[t] || []).forEach((type, i) => addUnitNear(game, type, t, home.x + (2 + (i % 4) * 1.6) * dx * CONFIG.TILE, home.y - (5.5 + Math.floor(i / 4) * 1.6) * dir * CONFIG.TILE));
   }
   if (uplinks) placeUplinks(game);
+  if (survival) game.survival = { wave: 0, cleared: 0, next: SURVIVAL.firstWave, warned: false, alive: [], best: 0 };
   updateVisibility(game);
   for (const e of game.entities) if (e.kind === 'unit' && e.def.role === 'harvester') autoHarvest(game, e);
   return game;
@@ -797,6 +802,7 @@ function stepGame(game) {
   if (game.uplinks && game.tick % 6 === 0) updateUplinks(game, dt * 6);
   updateShields(game, dt);
   if (game.drops && game.drops.length) updateDrops(game);
+  if (game.survival && game.tick % 15 === 0) updateSurvival(game, dt * 15);
   updateProjectiles(game, dt);
   removeDead(game);
   if (game.tick % 3 === 0) updateVisibility(game);
@@ -2842,6 +2848,106 @@ function updateDrops(game) {
   game.drops = game.drops.filter(d => !d.done);
 }
 
+// ---------------------------------------------------------------------------
+// Survival: waves of raiders (side 2) land round your base and hunt it. A
+// wave is a budget in scrap, spent on the kinds of raider unlocked by then
+// (SURVIVAL.unlocks), Mk II from SURVIVAL.mk2. Later waves come from two or
+// three directions at once. Beat a wave (destroy every raider in it) for a
+// scrap reward, and a call-in every few waves. The battle ends when your
+// Recycler falls; the score is how many waves you beat.
+// ---------------------------------------------------------------------------
+
+const survivalGap = n => Math.max(SURVIVAL.gapMin, SURVIVAL.gap - SURVIVAL.gapStep * (n - 1));
+const survivalBudget = (game, n) => SURVIVAL.budget * Math.pow(SURVIVAL.growth, n - 1) * (SURVIVAL.scale[game.difficulty] || 1);
+
+// What one wave is made of: kinds picked in turn from those unlocked (a mix
+// of fast and heavy), bought until the budget runs out. Past the cap on
+// raiders alive, the rest of the budget makes the wave tougher instead.
+function survivalWave(game, n) {
+  const f = game.teams[2].faction, U = SURVIVAL.unlocks;
+  const kinds = Object.keys(U).filter(k => n >= U[k]);
+  const pickType = k => (n >= SURVIVAL.mk2 && UNIT_TYPES[k + '2'] ? k + '2' : k);
+  // Weights: plenty of Tanks, a fast share, a little Artillery, Juggernauts rarer.
+  const weight = { scout: 3, tank: 5, hornet: 3, artillery: 1.5, heavy: 1 };
+  let left = survivalBudget(game, n);
+  const room = Math.max(4, SURVIVAL.cap - game.entities.filter(e => e.team === 2 && e.kind === 'unit').length);
+  const out = [];
+  while (left > 0 && out.length < room) {
+    let r = game.rng() * kinds.reduce((a, k) => a + weight[k], 0), k = kinds[0];
+    for (const c of kinds) { r -= weight[c]; if (r <= 0) { k = c; break; } }
+    const type = pickType(k), cost = unitDef(f, type).cost;
+    if (cost > left && out.length) break;
+    out.push(type); left -= cost;
+  }
+  return { types: out, extra: Math.max(0, left) };
+}
+
+// Where a group of raiders lands: a spot `near` to `far` squares from your
+// Recycler, on open ground inside the map, at least `clear` squares from
+// anything of yours, and away from the other landing spots of this wave.
+function survivalLanding(game, home, taken) {
+  const T = CONFIG.TILE, mine = game.entities.filter(e => e.team === 1 && e.hp > 0 && e.kind === 'building');
+  const ok = (x, y) => x > 3 && y > 3 && x < game.map.W - 4 && y < game.map.H - 4 && !isBlockedTile(game, x, y) &&
+    mine.every(b => Math.hypot(b.x / T - x, b.y / T - y) >= SURVIVAL.clear) && taken.every(p => Math.hypot(p.x / T - x, p.y / T - y) >= 30);
+  for (let tries = 0; tries < 200; tries++) {
+    const a = game.rng() * Math.PI * 2, R = SURVIVAL.near + (SURVIVAL.far - SURVIVAL.near) * game.rng() + Math.floor(tries / 40) * 12;
+    const x = Math.round(home.x / T + Math.cos(a) * R), y = Math.round(home.y / T + Math.sin(a) * R);
+    if (ok(x, y)) return { x: (x + 0.5) * T, y: (y + 0.5) * T };
+  }
+  return null;
+}
+
+// "a", "a and b", "a, b and c".
+const listWords = l => (l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1]);
+// Which way something is from a point, in compass words.
+function compass(from, to) {
+  const a = Math.atan2(to.y - from.y, to.x - from.x), k = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+  return ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][k];
+}
+
+function updateSurvival(game, dt) {
+  const S = game.survival, home = game.entities.find(e => e.team === 1 && (e.type === 'recycler' || e.type === 'mobileRecycler'));
+  if (!home) return;
+  // The raiders always know where your buildings are.
+  for (const e of game.entities) if (e.team === 1 && e.kind === 'building') e.seen[2] = true;
+  // Raiders with nothing to do go hunting again (as one pack per landing group).
+  const idle = game.entities.filter(e => e.team === 2 && e.kind === 'unit' && e.hp > 0 && e.def.weapon && e.order.type === 'idle' && !e.target);
+  if (idle.length) issueCommand(game, 2, { type: 'hunt', ids: idle.map(u => u.id), pack: true });
+  // A wave is beaten once none of it is left.
+  S.alive = S.alive.filter(w => { const left = w.ids.filter(id => { const u = game.byId.get(id); return u && u.hp > 0; }); if (left.length) { w.ids = left; return true; }
+    S.cleared++;
+    const reward = SURVIVAL.reward + SURVIVAL.rewardStep * w.n, banked = bankScrap(game, 1, reward, true);
+    if (reward - banked > 0) game.scrap.push({ id: 600000 + game.nextId++, x: home.x + 60, y: home.y + 60, amount: reward - banked, max: reward - banked, wreck: true });
+    let msg = `Wave ${w.n} beaten: +${reward} scrap`;
+    if (S.cleared % SURVIVAL.callinEvery === 0 && game.teams[1].callins < CONFIG.CALLIN_MAX) { game.teams[1].callins++; msg += ' and a call-in'; }
+    pushEvent(game, 1, msg, 'good');
+    return false; });
+  if (!S.warned && game.time >= S.next - SURVIVAL.warn) {
+    S.warned = true;
+    pushEvent(game, 1, `Wave ${S.wave + 1} lands in ${SURVIVAL.warn} seconds`, 'warn');
+  }
+  if (game.time < S.next) return;
+  // A new wave lands: from one direction, then two (from wave 5), then three (from wave 10).
+  const n = ++S.wave, plan = survivalWave(game, n), groups = n >= 10 ? 3 : n >= 5 ? 2 : 1, spots = [];
+  for (let g = 0; g < groups; g++) { const p = survivalLanding(game, home, spots); if (p) spots.push(p); }
+  if (!spots.length) spots.push({ x: game.map.W * CONFIG.TILE / 2, y: game.map.H * CONFIG.TILE / 2 });
+  const ids = [], tough = 1 + plan.extra / Math.max(1, survivalBudget(game, n));   // leftover worth: tougher raiders
+  plan.types.forEach((type, i) => {
+    const p = spots[i % spots.length], a = game.rng() * Math.PI * 2, r = 30 + game.rng() * 70;
+    const u = addUnitNear(game, type, 2, p.x + Math.cos(a) * r, p.y + Math.sin(a) * r);
+    if (tough > 1.01) { u.maxHp = Math.round(u.maxHp * Math.min(3, tough)); u.hp = u.maxHp; }
+    ids.push(u.id);
+  });
+  for (const p of spots) {
+    const here = ids.map(id => game.byId.get(id)).filter(u => Math.hypot(u.x - p.x, u.y - p.y) < 400);
+    if (here.length) issueCommand(game, 2, { type: 'hunt', ids: here.map(u => u.id), pack: true });
+    game.effects.push({ kind: 'boom', x: p.x, y: p.y, size: 60, t: 0, life: 0.8 });
+  }
+  S.alive.push({ n, ids });
+  pushEvent(game, 1, `Wave ${n}: ${ids.length} raiders landing to the ${listWords(spots.map(p => compass(home, p)))}`, 'bad', spots[0].x, spots[0].y);
+  S.next = game.time + survivalGap(n + 1); S.warned = false;
+}
+
 // The one rule of victory: destroy the enemy Recycler. With more than two
 // sides, a side that loses its Recycler is out (what it has left falls
 // apart), and the last side standing wins.
@@ -2850,6 +2956,15 @@ function checkVictory(game) {
   if (hold && hold.team && game.time - hold.since >= CONFIG.UPLINK_WIN) {
     game.winner = hold.team;
     game.endReason = `${sideName(game, hold.team)} held ${NUMBER_WORDS[uplinkNeed(game)]} uplinks for ${Math.round(CONFIG.UPLINK_WIN / 60 * 10) / 10} minutes.`;
+    return;
+  }
+  // Survival: only your Recycler counts. The score is the waves you beat.
+  if (game.survival) {
+    if (!game.entities.some(e => e.team === 1 && (e.type === 'recycler' || e.type === 'mobileRecycler'))) {
+      const S = game.survival, m = Math.floor(game.time / 60), sec = String(Math.floor(game.time % 60)).padStart(2, '0');
+      game.winner = 2;
+      game.endReason = `Overrun on wave ${S.wave} after ${m}:${sec}. You beat ${S.cleared} wave${S.cleared === 1 ? '' : 's'}.`;
+    }
     return;
   }
   const sides = sidesOf(game);

@@ -19,7 +19,7 @@ function load() {
   vm.createContext(ctx);
   vm.runInContext(code + '\n;Object.assign(globalThis, { CONFIG, UNIT_TYPES, BUILDING_TYPES, RESEARCH, TILE_ROCK, TILE_WATER, ' +
     'createGame, generateMap, generateUrbanMap, generateTidalMap, WEAPONS, makeWeapon, loadoutDef, isVisibleTo, scrapIsDangerous, TILE_DIRT, stepGame, issueCommand, addUnit, addBuilding, findPath, canPlaceBuilding, scrapCapacity, bankScrap, ' +
-    'aiUpdate, dist, isBlockedTile, padUnder, recycleValue, nameOf, FACTIONS, nearestOpenTile, saveGame, loadGame, THEATER, WAR_PACE, WAR_AWAY_CAP, createCampaign, warReport, catchUp, setPace, canAttack, support, neighbours, battleSetup, beginBattle, endBattle, fieldShare, addUnitNear, CALLINS, prepareBattle, landAttacker, landingZones, fortification, isBlockedAt, hitChance, snapFacing, COMMAND, buildCost, unitDef, buildingDef, unitCap, factionText, TEAMS, damageForTest: damage });', ctx);
+    'aiUpdate, dist, isBlockedTile, padUnder, recycleValue, nameOf, FACTIONS, nearestOpenTile, saveGame, loadGame, THEATER, WAR_PACE, WAR_AWAY_CAP, createCampaign, warReport, catchUp, setPace, canAttack, support, neighbours, battleSetup, beginBattle, endBattle, fieldShare, addUnitNear, CALLINS, prepareBattle, landAttacker, landingZones, fortification, isBlockedAt, hitChance, snapFacing, COMMAND, buildCost, unitDef, buildingDef, unitCap, factionText, TEAMS, SURVIVAL, damageForTest: damage });', ctx);
   return ctx;
 }
 
@@ -1510,6 +1510,44 @@ section('Computer opponents with four sides');
   check('all four computer opponents set up a base', g.sides.every(t => g.entities.some(e => e.team === t && e.type === 'recycler')));
   check('and build an army', g.sides.every(t => g.entities.filter(e => e.team === t && e.kind === 'unit' && e.def.role === 'combat').length >= 4), g.sides.map(t => g.entities.filter(e => e.team === t && e.kind === 'unit' && e.def.role === 'combat').length).join(', '));
   check('each picks a side to fight', g.sides.every(t => g.ai[t].rival && g.ai[t].rival !== t));
+}
+
+
+section('Survival');
+{
+  const S = load();
+  const g = S.createGame({ seed: 7, difficulty: 'normal', aiTeams: [2], survival: true, factions: { 1: 'scrapline', 2: 'vex' } });
+  check('Survival: you against the raiders, who start with nothing and no computer base', g.survival && g.sides.length === 2 && !g.entities.some(e => e.team === 2) && !g.aiTeams.includes(2));
+  const m = mine(g, 1, 'mobileRecycler')[0];
+  const gy = g.geysers.slice().sort((a, b) => S.dist(a, m) - S.dist(b, m))[0];
+  S.issueCommand(g, 1, { type: 'deploy', ids: [m.id], geyserId: gy.id });
+  const ev = [];
+  const go = secs => { for (let i = 0; i < secs * 30 && !g.winner; i++) { S.stepGame(g); for (const e of g.events) if (e.team === 1) ev.push(e.text); g.events.length = 0; } };
+  go(S.SURVIVAL.firstWave - 20);
+  check('no raiders before the first wave', !g.entities.some(e => e.team === 2) && g.survival.wave === 0);
+  go(10);
+  check('a warning comes before the wave lands', ev.some(t => /Wave 1 lands in/.test(t)));
+  go(15);
+  const raiders = g.entities.filter(e => e.team === 2 && e.kind === 'unit');
+  const rec = mine(g, 1, 'recycler')[0];
+  check('the first wave lands on time, away from your base', g.survival.wave === 1 && raiders.length >= 3 && raiders.every(u => S.dist(u, rec) > 20 * 32), `${raiders.length} raiders`);
+  check('raiders are the chosen faction\'s', raiders.every(u => u.faction === 'vex'));
+  check('they hunt your base', raiders.every(u => u.order.type === 'hunt'));
+  check('later waves are worth more, and come sooner', S.SURVIVAL.growth > 1 && S.SURVIVAL.gapStep > 0);
+  // Beat the wave: every raider of it gone.
+  const scrap0 = g.teams[1].scrap;
+  for (const u of raiders) u.hp = 0;
+  go(2);
+  check('beating a wave pays a scrap reward', g.survival.cleared === 1 && ev.some(t => /Wave 1 beaten/.test(t)), `${Math.round(scrap0)} → ${Math.round(g.teams[1].scrap)}`);
+  // Waves keep coming whether or not you beat the last one; later ones from several directions.
+  g.survival.wave = 9; g.survival.next = g.time; go(1);
+  const w10 = g.survival.alive.find(w => w.n === 10);
+  check('wave 10 has Mk II raiders and lands in three places', w10 && w10.ids.some(id => g.byId.get(id).def.base) && /, .* and /.test(ev.find(t => /^Wave 10:/.test(t)) || ''), ev.find(t => /^Wave 10:/.test(t)));
+  const back = S.loadGame(S.saveGame(g)).game;
+  check('a saved Survival game keeps its waves', back.survival.wave === 10 && back.survival.cleared === 1);
+  // Overrun: lose your Recycler and it's over, with your score.
+  rec.hp = 0; go(1);
+  check('the battle ends when your Recycler falls, with how many waves you beat', g.winner === 2 && /beat 1 wave/.test(g.endReason), g.endReason);
 }
 
 console.log(`\n${passes} passed, ${fails} failed`);

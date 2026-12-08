@@ -41,6 +41,13 @@ Add `?seed=42` to get the same map every time.
 The top bar shows the health of both bases. The enemy's shows `?` until one of
 your vehicles has seen it.
 
+**Survival.** Pick **Survival: endless waves** under Battle. There is no enemy
+base: waves of raiders land around you, bigger each time and soon from two or
+three directions at once, and hunt your base. The first comes after 3 minutes,
+then one every 100 seconds (coming sooner each time). Beat a wave for scrap,
+and a call-in every 4 waves. When your Recycler falls, you see how many waves
+you beat and your best at that difficulty.
+
 **Three or four sides.** On the start screen, **Sides** sets how many fight:
 2 (one against one), or 3 or 4 in a **free-for-all**, where every side fights
 every other (the computer opponents fight each other too). Bases sit in the
