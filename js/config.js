@@ -551,6 +551,28 @@ const CALLINS = {
   reinforce: { name: 'Reinforcements', units: ['tank', 'tank', 'hornet', 'hornet'], desc: '2 Tanks and 2 Hornets, dropped where you choose on ground you have explored.' },
 };
 
+// Survival: you against endless waves of raiders. They have no base: each
+// wave lands somewhere round you (at least `clear` squares from anything of
+// yours, `near` to `far` squares from your Recycler) and hunts your base.
+//   firstWave   seconds before the first wave (time to set up)
+//   gap         seconds between waves at first, shrinking by `gapStep` a
+//               wave down to `gapMin` (waves come whether or not you've
+//               beaten the last one)
+//   warn        seconds of warning before a wave lands
+//   budget      the first wave's worth in scrap, growing ×`growth` a wave
+//               (and ×DIFFICULTY scale: easy 0.65, normal 1, hard 1.35)
+//   cap         most raiders alive at once (extra worth buys tougher ones)
+//   reward      scrap for beating a wave: reward + rewardStep × wave
+//   callinEvery a call-in for every this many waves beaten
+//   unlocks     the wave from which each kind of raider joins; Mk II from `mk2`
+const SURVIVAL = {
+  firstWave: 180, gap: 100, gapStep: 2, gapMin: 60, warn: 15,
+  budget: 280, growth: 1.13, scale: { easy: 0.65, normal: 1, hard: 1.35 }, cap: 150,
+  reward: 100, rewardStep: 20, callinEvery: 4,
+  near: 45, far: 70, clear: 22,
+  unlocks: { scout: 1, tank: 1, hornet: 3, artillery: 4, heavy: 6 }, mk2: 10,
+};
+
 const HOTKEYS = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I'];
 
 // How the computer opponent plays at each difficulty.
