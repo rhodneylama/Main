@@ -152,7 +152,7 @@ function createGame({ seed = Date.now() % 100000, difficulty = 'normal', aiTeams
     (bonus[t] || []).forEach((type, i) => addUnitNear(game, type, t, home.x + (2 + (i % 4) * 1.6) * dx * CONFIG.TILE, home.y - (5.5 + Math.floor(i / 4) * 1.6) * dir * CONFIG.TILE));
   }
   if (uplinks) placeUplinks(game);
-  if (survival) game.survival = { wave: 0, cleared: 0, next: SURVIVAL.firstWave, warned: false, alive: [], best: 0 };
+  if (survival) { game.survival = { wave: 0, cleared: 0, next: SURVIVAL.firstWave, warned: false, alive: [], best: 0 }; survivalPocket(game); }
   updateVisibility(game);
   for (const e of game.entities) if (e.kind === 'unit' && e.def.role === 'harvester') autoHarvest(game, e);
   return game;
@@ -2856,6 +2856,40 @@ function updateDrops(game) {
 // scrap reward, and a call-in every few waves. The battle ends when your
 // Recycler falls; the score is how many waves you beat.
 // ---------------------------------------------------------------------------
+
+// Your home pocket: extra geysers and scrap fields close round your start
+// (SURVIVAL.pocket), on cleared ground joined to your base, so you can build
+// an economy inside your defences rather than out where the raiders land.
+function survivalPocket(game) {
+  const T = CONFIG.TILE, m = game.map, b = m.bases[game.corner[1]];
+  const side = cornerSide(game, (b.x + 0.5) * T, (b.y + 0.5) * T), sx = side.left ? 1 : -1, sy = side.bottom ? -1 : 1;
+  const open = (cx, cy, r) => {
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      if (x < 1 || y < 1 || x >= m.W - 1 || y >= m.H - 1 || (x - cx) ** 2 + (y - cy) ** 2 > r * r + r) continue;
+      const i = y * m.W + x; if (m.tiles[i] === TILE_ROCK || m.tiles[i] === TILE_WATER) m.tiles[i] = TILE_DIRT;
+      if (m.noBuild) m.noBuild[i] = 0;
+      if (m.tidal) m.tidal[i] = 0;
+    }
+  };
+  const road = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let k = 0; k <= n; k++) open(Math.round(x0 + (x1 - x0) * k / n), Math.round(y0 + (y1 - y0) * k / n), 1); };
+  let id = Math.max(0, ...game.geysers.map(g => g.id)) + 1;
+  for (const [ox, oy] of SURVIVAL.pocket.geysers) {
+    const gx = b.x + sx * ox, gy = b.y + 1 + sy * oy;
+    if (game.geysers.some(g => Math.hypot(g.tx - gx, g.ty - gy) < 8)) continue;
+    for (const [dx, dy] of [[0, 0], [-1, -1], [-1, 0], [0, -1]]) open(gx + dx, gy + dy, 3);
+    road(b.x, b.y, gx, gy);
+    game.geysers.push({ id: id++, x: gx * T, y: gy * T, tx: gx, ty: gy, extractorId: 0, pocket: true });
+  }
+  let sid = 700000;
+  for (const [ox, oy] of SURVIVAL.pocket.fields) {
+    const fx = b.x + sx * ox, fy = b.y + sy * oy;
+    open(fx, fy, 3); road(b.x, b.y, fx, fy);
+    for (let k = 0; k < 6; k++) {
+      const a = game.rng() * Math.PI * 2, r = 0.5 + game.rng() * 2.3;
+      game.scrap.push({ id: sid++, x: (fx + 0.5 + Math.cos(a) * r) * T, y: (fy + 0.5 + Math.sin(a) * r) * T, amount: CONFIG.SCRAP_NODE_AMOUNT, max: CONFIG.SCRAP_NODE_AMOUNT });
+    }
+  }
+}
 
 const survivalGap = n => Math.max(SURVIVAL.gapMin, SURVIVAL.gap - SURVIVAL.gapStep * (n - 1));
 const survivalBudget = (game, n) => SURVIVAL.budget * Math.pow(SURVIVAL.growth, n - 1) * (SURVIVAL.scale[game.difficulty] || 1);

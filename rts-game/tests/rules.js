@@ -1519,6 +1519,12 @@ section('Survival');
   const g = S.createGame({ seed: 7, difficulty: 'normal', aiTeams: [2], survival: true, factions: { 1: 'scrapline', 2: 'vex' } });
   check('Survival: you against the raiders, who start with nothing and no computer base', g.survival && g.sides.length === 2 && !g.entities.some(e => e.team === 2) && !g.aiTeams.includes(2));
   const m = mine(g, 1, 'mobileRecycler')[0];
+  const pocket = g.geysers.filter(x => x.pocket);
+  check('your home pocket: four extra geysers close round your start, reachable', pocket.length === 4 && pocket.every(x => S.dist(x, m) < 26 * 32) &&
+    pocket.every(x => S.findPath(g, m.x, m.y, x.x + 40, x.y + 40).length > 0));
+  const near = g.scrap.filter(x => S.dist(x, m) < 22 * 32).length, plain = S.createGame({ seed: 7, aiTeams: [] });
+  const m0 = mine(plain, 1, 'mobileRecycler')[0], near0 = plain.scrap.filter(x => S.dist(x, m0) < 22 * 32).length;
+  check('...and extra scrap fields near home', near >= near0 + 15, `${near0} → ${near} piles near home`);
   const gy = g.geysers.slice().sort((a, b) => S.dist(a, m) - S.dist(b, m))[0];
   S.issueCommand(g, 1, { type: 'deploy', ids: [m.id], geyserId: gy.id });
   const ev = [];

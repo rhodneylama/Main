@@ -118,7 +118,11 @@ no base, no workers and no computer commander; always two sides.
 - **Waves:** the first lands after 3 minutes (a warning 15 s before). Then
   one every 100 s, 2 s sooner each wave, down to 60 s; waves keep coming
   whether or not you have beaten the last one.
-- **Size:** each wave is worth 280 scrap × 1.13 per wave (× 0.65 Easy, × 1.35
+- **Home pocket** (9 December 2026): your corner gets 4 extra geysers 12–24
+  squares from your start (toward the middle of the map, with roads cut to
+  each) and 3 extra scrap fields close by, so you can build an economy inside
+  your defences instead of out where the raiders land.
+- **Size:** each wave is worth 280 scrap × 1.11 per wave (1.13 before 9 December) (× 0.65 Easy, × 1.35
   Hard), spent on raiders in a mix (weights: Tank 5, Scout 3, Hornet 3,
   Artillery 1.5, Juggernaut 1). Hornets join from wave 3, Artillery from 4,
   Juggernauts from 6; from wave 10 they are Mk II. At most 150 raiders alive;
@@ -130,7 +134,7 @@ no base, no workers and no computer commander; always two sides.
   marks the spots.
 - **Hunting:** raiders always know where your buildings are and hunt them as
   a pack; any that go idle are sent hunting again.
-- **Beating a wave** (every raider of it destroyed): 100 + 20 × wave scrap,
+- **Beating a wave** (every raider of it destroyed): 150 + 40 × wave scrap,
   and a call-in for every 4 waves beaten.
 - **The end:** when your Recycler falls. The score is the waves you beat; the
   end screen shows it, how long you held out, and your best at that
@@ -138,8 +142,9 @@ no base, no workers and no computer commander; always two sides.
 - **Top bar:** in place of the enemy base, the wave, how many beaten, the
   countdown to the next and how many raiders are alive.
 - **Testing:** a player who builds nothing is overrun on wave 5 (about 10
-  minutes); the computer playing your side on Normal reached wave 10 (17
-  minutes).
+  minutes). The computer playing your side on Normal reached wave 10 (17
+  minutes) before the home pocket, gentler growth and bigger rewards; after
+  them, wave 28 (37 minutes).
 - Numbers: `SURVIVAL` in `config.js`; rules: `updateSurvival` in `sim.js`.
 
 ---
@@ -2578,3 +2583,8 @@ saved version on the `claude/topdown-2d-rts-game-5pqhc1` branch.
     directions, and hunt your base. Beat a wave for scrap and, every four
     waves, a call-in. Your score is the waves you beat; your best is kept for
     each difficulty.
+59. **Survival: a home pocket** (9 December 2026): later waves left no way
+    to grow your economy, since every outlying geyser is where raiders land.
+    Your corner now has 4 extra geysers and 3 extra scrap fields close to
+    home; wave rewards are bigger (150 + 40 a wave) and waves grow 11% a wave
+    instead of 13%.

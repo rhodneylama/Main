@@ -565,12 +565,17 @@ const CALLINS = {
 //   reward      scrap for beating a wave: reward + rewardStep × wave
 //   callinEvery a call-in for every this many waves beaten
 //   unlocks     the wave from which each kind of raider joins; Mk II from `mk2`
+//   pocket      your home pocket: extra geysers close round your start
+//               (squares toward the middle of the map, for the bottom-left
+//               corner; mirrored for the others) and extra scrap fields,
+//               so you can build up inside your defences
 const SURVIVAL = {
   firstWave: 180, gap: 100, gapStep: 2, gapMin: 60, warn: 15,
-  budget: 280, growth: 1.13, scale: { easy: 0.65, normal: 1, hard: 1.35 }, cap: 150,
-  reward: 100, rewardStep: 20, callinEvery: 4,
+  budget: 280, growth: 1.11, scale: { easy: 0.65, normal: 1, hard: 1.35 }, cap: 150,
+  reward: 150, rewardStep: 40, callinEvery: 4,
   near: 45, far: 70, clear: 22,
   unlocks: { scout: 1, tank: 1, hornet: 3, artillery: 4, heavy: 6 }, mk2: 10,
+  pocket: { geysers: [[12, 1], [2, 12], [14, 13], [23, 5]], fields: [[7, 6], [18, 3], [5, 19]] },
 };
 
 const HOTKEYS = ['Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I'];

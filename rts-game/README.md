@@ -44,8 +44,10 @@ your vehicles has seen it.
 **Survival.** Pick **Survival: endless waves** under Battle. There is no enemy
 base: waves of raiders land around you, bigger each time and soon from two or
 three directions at once, and hunt your base. The first comes after 3 minutes,
-then one every 100 seconds (coming sooner each time). Beat a wave for scrap,
-and a call-in every 4 waves. When your Recycler falls, you see how many waves
+then one every 100 seconds (coming sooner each time). Your corner has extra
+geysers and scrap fields close to home, so you can grow your economy inside
+your defences. Beat a wave for scrap (more each wave), and a call-in every 4
+waves. When your Recycler falls, you see how many waves
 you beat and your best at that difficulty.
 
 **Three or four sides.** On the start screen, **Sides** sets how many fight:
