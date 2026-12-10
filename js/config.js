@@ -570,7 +570,7 @@ const CALLINS = {
 //               corner; mirrored for the others) and extra scrap fields,
 //               so you can build up inside your defences
 const SURVIVAL = {
-  firstWave: 180, gap: 100, gapStep: 2, gapMin: 60, warn: 15,
+  firstWave: 180, gap: 150, gapStep: 3, gapMin: 90, warn: 15,
   budget: 280, growth: 1.11, scale: { easy: 0.65, normal: 1, hard: 1.35 }, cap: 150,
   reward: 150, rewardStep: 40, callinEvery: 4,
   near: 45, far: 70, clear: 22,
