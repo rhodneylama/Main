@@ -116,7 +116,8 @@ the Raiders faction picked on the start screen, or random). The raiders have
 no base, no workers and no computer commander; always two sides.
 
 - **Waves:** the first lands after 3 minutes (a warning 15 s before). Then
-  one every 100 s, 2 s sooner each wave, down to 60 s; waves keep coming
+  one every 150 s, 3 s sooner each wave, down to 90 s (100 s, 2 s and 60 s
+  before 10 December: 50% more time between waves now); waves keep coming
   whether or not you have beaten the last one.
 - **Home pocket** (9 December 2026): your corner gets 4 extra geysers 12–24
   squares from your start (toward the middle of the map, with roads cut to
@@ -2588,3 +2589,6 @@ saved version on the `claude/topdown-2d-rts-game-5pqhc1` branch.
     Your corner now has 4 extra geysers and 3 extra scrap fields close to
     home; wave rewards are bigger (150 + 40 a wave) and waves grow 11% a wave
     instead of 13%.
+60. **Survival: more time between waves** (10 December 2026): 50% longer
+    gaps: 150 s at first (was 100), shrinking 3 s a wave to 90 s (was 2 s
+    to 60 s). The first wave still lands at 3 minutes.
